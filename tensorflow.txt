@@ -1,0 +1,57 @@
+import tensorflow as tf
+from tensorflow.keras.applications import VGG16
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
+from tensorflow.keras.models import Model
+from tensorflow.keras.layers import Dense, Flatten
+from tensorflow.keras.optimizers import Adam
+from tensorflow.keras.callbacks import EarlyStopping, ReduceLROnPlateau
+import matplotlib.pyplot as plt
+import os
+
+# Define constants
+TRAIN_DIR = 'path/to/train/directory'
+VALIDATION_DIR = 'path/to/validation/directory'
+IMAGE_SIZE = (224, 224)
+BATCH_SIZE = 32
+NUM_CLASSES = 2  # adjust based on number of diseases
+EPOCHS = 10
+
+# Data augmentation
+train_datagen = ImageDataGenerator(rescale=1./255,
+                                    shear_range=0.2,
+                                    zoom_range=0.2,
+                                    horizontal_flip=True)
+
+validation_datagen = ImageDataGenerator(rescale=1./255)
+
+train_generator = train_datagen.flow_from_directory(TRAIN_DIR,
+                                                    target_size=IMAGE_SIZE,
+                                                    batch_size=BATCH_SIZE,
+                                                    class_mode='categorical')
+
+validation_generator = validation_datagen.flow_from_directory(VALIDATION_DIR,
+                                                            target_size=IMAGE_SIZE,
+                                                            batch_size=BATCH_SIZE,
+                                                            class_mode='categorical')
+
+# Load pre-trained VGG16 model
+base_model = VGG16(weights='imagenet', include_top=False, input_shape=(IMAGE_SIZE[0], IMAGE_SIZE[1], 3))
+
+# Freeze base layers
+base_model.trainable = False
+
+# Add custom layers
+x = base_model.output
+x = Flatten()(x)
+x = Dense(128, activation='relu')(x)
+x = Dense(NUM_CLASSES, activation='softmax')(x)
+
+# Create model
+model = Model(inputs=base_model.input, outputs=x)
+
+# Compile model
+model.compile(optimizer=Adam(lr=0.001), loss='categorical_crossentropy', metrics=['accuracy'])
+
+# Define callbacks
+early_stopping = EarlyStopping(monitor='val_loss', patience=3, min_delta=0.001)
+reduce_lr = ReduceLROnPlateau(monitor='val_loss', factor=0.5, patience=2,
